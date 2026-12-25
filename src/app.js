@@ -17,7 +17,7 @@ code{background:#eef2f6;padding:3px 7px;border-radius:4px;word-break:break-all}
 </style>
 </head>
 <body>
-<h1>Mini-projet CI/CD</h1>
+<h1>Mini-projet CI/CD : version 2</h1>
 <p>Version en service : <code id="tag">${version.tag}</code></p>
 <p>Commit : <code>${version.commit}</code></p>
 <p><a href="/api/health">/api/health</a> · <a href="/api/version">/api/version</a> · <a href="/api/tasks">/api/tasks</a></p>
