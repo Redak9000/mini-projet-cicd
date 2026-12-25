@@ -60,7 +60,7 @@ function createApp(version) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       return res.end(page(version));
     }
-    if (route === 'GET /api/health') return json(200, { status: 'ok' });
+    if (route === 'GET /api/health') return json(200, { status: 'ko' });
     if (route === 'GET /api/version') return json(200, version);
     if (route === 'GET /api/tasks') return json(200, tasks);
     if (route === 'POST /api/tasks') {
