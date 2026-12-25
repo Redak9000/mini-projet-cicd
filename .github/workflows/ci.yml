@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+# "shell: bash" active pipefail : une commande en échec avant un "|" fait échouer l'étape.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm test
+
+  publish:
+    name: Publication GHCR
+    needs: test                          # sauté si les tests échouent
+    if: github.ref == 'refs/heads/main'  # jamais depuis develop
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Calculer le nom et le tag de l'image
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "TAG=sha-${GITHUB_SHA::12}" >> "$GITHUB_ENV"
+
+      - name: Se connecter à GHCR
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Construire et publier l'image
+        run: |
+          if docker manifest inspect "$IMAGE:$TAG" >/dev/null 2>&1; then
+            echo "$IMAGE:$TAG existe déjà : un tag publié n'est pas réécrit."
+          else
+            docker build \
+              --build-arg APP_VERSION="$TAG" \
+              --build-arg APP_COMMIT="$GITHUB_SHA" \
+              --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              -t "$IMAGE:$TAG" .
+            docker push "$IMAGE:$TAG"
+          fi
+
+      - name: Résumé
+        run: |
+          {
+            echo "### Image publiée"
+            echo "Tag à fournir au déploiement : \`$TAG\`"
+            echo "Commit : \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
