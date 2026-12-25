@@ -16,6 +16,7 @@ Une application Node.js est testée par GitHub Actions, publiée comme image Doc
 | `Dockerfile` | Image, avec le tag et le commit inscrits au build |
 | `.github/workflows/ci.yml` | Tests sur `develop` et `main`, publication depuis `main` |
 | `.github/workflows/deploy.yml` | Déploiement manuel d'un tag |
+| `.github/workflows/setup-ec2.yml` | Installation manuelle de Docker sur l'instance |
 | `scripts/ec2-user-data.sh` | Installation de Docker sur l'instance |
 | `scripts/deploy.sh` | Remplacement du conteneur, exécuté sur EC2 |
 | `scripts/verify.sh` | Contrôle HTTP et contrôle de version |
@@ -49,7 +50,7 @@ git push origin main:develop
 
 1. Lancer une instance Ubuntu Server 24.04 LTS (x86_64), `t3.micro`, avec une paire de clés réservée au projet.
 2. Groupe de sécurité : TCP 80 (HTTP) et TCP 22 (SSH). Les runners GitHub n'ont pas d'adresse fixe : SSH doit donc rester joignable, avec authentification par clé uniquement.
-3. Coller `scripts/ec2-user-data.sh` dans **User data**.
+3. Coller `scripts/ec2-user-data.sh` dans **User data**. En cas d'oubli, lancer **Actions > Préparer la VM EC2** après avoir créé les secrets.
 4. Associer une Elastic IP, pour garder la même adresse après un redémarrage.
 
 Arrêter ou supprimer l'instance et libérer l'Elastic IP après la soutenance pour éviter des frais.
