@@ -1,0 +1,42 @@
+name: Préparer la VM EC2
+
+# À lancer une seule fois si Docker n'a pas été installé par « User data ».
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-ec2-production
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  setup:
+    name: Installer Docker
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v6
+      - name: Installer Docker par SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2)
+          trap 'rm -f ~/.ssh/ec2' EXIT
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          remote() { ssh -i ~/.ssh/ec2 -o BatchMode=yes -o StrictHostKeyChecking=yes "$EC2_USER@$EC2_HOST" "$@"; }
+          remote 'cloud-init status --wait || true'
+          remote 'sudo bash -s' < scripts/ec2-user-data.sh
+          # Nouvelle connexion : l'appartenance au groupe docker est prise en compte.
+          remote 'docker version --format "Docker {{.Server.Version}}"' | tee -a "$GITHUB_STEP_SUMMARY"
