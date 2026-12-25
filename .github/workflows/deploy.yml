@@ -1,0 +1,73 @@
+name: Déploiement EC2
+
+run-name: Déployer ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de l'image à déployer (ex. sha-0123456789ab)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+# Une seule exécution à la fois pour cette cible ; celle en cours n'est pas interrompue.
+concurrency:
+  group: deploy-ec2-production
+  cancel-in-progress: false
+
+# "shell: bash" active pipefail : une commande en échec avant un "|" fait échouer l'étape.
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    name: Déployer et vérifier
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    env:
+      TAG: ${{ inputs.tag }}
+      EC2_HOST: ${{ secrets.EC2_HOST }}
+      EC2_USER: ${{ secrets.EC2_USER }}
+    steps:
+      - name: Valider le format du tag
+        run: |
+          if ! [[ "$TAG" =~ ^sha-[0-9a-f]{12}$ ]]; then
+            echo "::error::Tag invalide : format attendu sha- suivi de 12 caractères hexadécimaux"
+            exit 1
+          fi
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:$TAG" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v6
+
+      - name: Préparer SSH
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/ec2)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Déployer sur EC2
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SSH_OPTS=(-i ~/.ssh/ec2 -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
+          scp "${SSH_OPTS[@]}" scripts/deploy.sh "$EC2_USER@$EC2_HOST:deploy.sh"
+          # Le jeton temporaire passe par l'entrée standard, jamais en argument.
+          printf '%s' "$TOKEN" | ssh "${SSH_OPTS[@]}" "$EC2_USER@$EC2_HOST" \
+            "GHCR_USER='$GITHUB_ACTOR' bash deploy.sh '$IMAGE'"
+
+      - name: Vérifier l'état HTTP et la version en service
+        run: bash scripts/verify.sh "http://$EC2_HOST" "$TAG" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Effacer la clé SSH
+        if: always()
+        run: rm -f ~/.ssh/ec2
