@@ -1,0 +1,23 @@
+name: Vérification de la VM
+
+on:
+  push:
+    branches: [verif-vm]
+
+permissions:
+  contents: read
+
+jobs:
+  verifier:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Tester les ports et relever la clé publique du serveur
+        run: |
+          {
+            for p in 22 80; do
+              timeout 8 bash -c "exec 3<>/dev/tcp/13.50.247.193/$p" 2>err && r=ouvert || r="fermé (code $?) $(tail -1 err)"
+              echo "port $p : $r"
+              echo
+            done
+            ssh-keyscan -t ed25519 13.50.247.193 2>/dev/null || true
+          } | tee -a "$GITHUB_STEP_SUMMARY"
